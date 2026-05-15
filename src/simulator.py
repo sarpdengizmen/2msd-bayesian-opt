@@ -29,8 +29,9 @@ def simulate(p, params: SystemParams,
     """
     k_r, A, f, T, phi = float(p[0]), float(p[1]), float(p[2]), float(p[3]), float(p[4])
     omega = 2 * pi * f
+    x_r_nom = params.d_max / 2
     t_eval = np.linspace(0, T, 1000)
-    x_r_arr = A * np.sin(omega * t_eval + phi)
+    x_r_arr = x_r_nom + A * np.sin(omega * t_eval + phi)
 
     def _infeasible():
         return SimResult(
@@ -38,7 +39,7 @@ def simulate(p, params: SystemParams,
             outreach=x_r_arr.copy(), feasible=False, max_outreach=-np.inf
         )
 
-    if A > params.d_max:
+    if A > x_r_nom:  # arm stays in [0, d_max]
         return _infeasible()
     if A * omega > v_max:
         return _infeasible()
@@ -46,7 +47,7 @@ def simulate(p, params: SystemParams,
         return _infeasible()
 
     def traj_fn(t):
-        return A * np.sin(omega * t + phi), A * omega * np.cos(omega * t + phi)
+        return x_r_nom + A * np.sin(omega * t + phi), A * omega * np.cos(omega * t + phi)
 
     sol = solve_ivp(
         base_ode, [0.0, T], [0.0, 0.0],

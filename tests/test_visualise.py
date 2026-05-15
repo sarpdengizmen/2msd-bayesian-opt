@@ -9,8 +9,9 @@ from src.system import SystemParams
 @pytest.fixture
 def sample_result():
     t = np.linspace(0, 5, 1000)
-    x_b = 0.1 * np.sin(2 * np.pi * 1.5 * t)
-    x_r = 0.3 * np.sin(2 * np.pi * 1.5 * t)
+    d_max = 0.5
+    x_b = 0.1 * np.sin(2 * np.pi * 1.5 * t)          # base oscillates around 0
+    x_r = d_max / 2 + 0.2 * np.sin(2 * np.pi * 1.5 * t)  # arm around d_max/2
     outreach = x_b + x_r
     return SimResult(
         t=t, x_b=x_b, x_r=x_r, outreach=outreach,
