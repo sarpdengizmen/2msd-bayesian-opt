@@ -20,3 +20,24 @@ class SystemParams:
     @property
     def omega_b(self) -> float:
         return sqrt(self.k_b / self.m_b)
+
+
+def base_ode(t: float, y: list, params: SystemParams,
+             k_r: float, traj_fn) -> list:
+    """
+    ODE right-hand side for solve_ivp.
+
+    y = [x_b, v_b]
+    traj_fn(t) -> (x_r, dx_r)  commanded relative trajectory
+    returns [v_b, a_b]
+    """
+    x_b, v_b = y
+    x_r, dx_r = traj_fn(t)
+    d_r = params.d_r(k_r)
+    a_b = (
+        -(params.k_b + k_r) * x_b
+        - (params.d_b + d_r) * v_b
+        + k_r * x_r
+        + d_r * dx_r
+    ) / params.m_b
+    return [v_b, a_b]
