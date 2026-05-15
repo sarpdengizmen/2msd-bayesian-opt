@@ -1,5 +1,6 @@
 import numpy as np
 from numpy import ndarray
+from sklearn.base import clone
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, Matern
 
@@ -14,5 +15,6 @@ def build_gp() -> GaussianProcessRegressor:
 
 
 def fit_gp(gp: GaussianProcessRegressor, X: ndarray, y: ndarray) -> GaussianProcessRegressor:
-    gp.fit(X, y)
-    return gp
+    fitted = clone(gp)
+    fitted.fit(X, y)
+    return fitted

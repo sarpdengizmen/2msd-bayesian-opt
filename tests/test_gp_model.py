@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import Matern
 
@@ -41,7 +40,21 @@ def test_fit_gp_produces_finite_predictions():
     rng = np.random.default_rng(0)
     X = rng.uniform(0, 1, (10, 5))
     y = np.sin(X[:, 0])
-    fit_gp(gp, X, y)
-    mu, sigma = gp.predict(X, return_std=True)
+    fitted = fit_gp(gp, X, y)
+    mu, sigma = fitted.predict(X, return_std=True)
     assert np.all(np.isfinite(mu))
     assert np.all(sigma >= 0)
+
+
+def test_fit_gp_returns_new_object():
+    gp = build_gp()
+    rng = np.random.default_rng(0)
+    X = rng.uniform(0, 1, (10, 5))
+    y = np.sin(X[:, 0])
+    fitted = fit_gp(gp, X, y)
+    assert fitted is not gp
+
+
+def test_build_gp_n_restarts_optimizer():
+    gp = build_gp()
+    assert gp.n_restarts_optimizer == 5
