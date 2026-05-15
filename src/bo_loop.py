@@ -83,6 +83,7 @@ def run_exploration(
     max_variance_history: list[float] = []
     converged = False
     iteration = 0
+    last_outreach: float = -np.inf
 
     while True:
         p_next, max_sigma_sq = next_sample(gp, bounds, n_grid)
