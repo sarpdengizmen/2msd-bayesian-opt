@@ -125,9 +125,10 @@ def animate_system(result: SimResult, params: SystemParams,
         cursor_line.set_xdata([result.t[frame], result.t[frame]])
         return []
 
-    animation.FuncAnimation(
+    anim = animation.FuncAnimation(
         fig, update, frames=len(result.t),
         interval=interval, blit=False
     )
     plt.tight_layout()
     plt.show()
+    return anim

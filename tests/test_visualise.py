@@ -1,7 +1,7 @@
 from unittest.mock import patch
 import numpy as np
 import pytest
-from src.visualise import plot_response
+from src.visualise import plot_response, animate_system
 from src.simulator import SimResult
 from src.system import SystemParams
 
@@ -23,3 +23,11 @@ def test_plot_response_runs_without_error(sample_result):
     p = [500.0, 0.3, 1.5, 5.0, 0.0]
     with patch('matplotlib.pyplot.show'):
         plot_response(sample_result, params, p)
+
+
+def test_animate_system_runs_without_error(sample_result):
+    params = SystemParams()
+    p = [500.0, 0.3, 1.5, 5.0, 0.0]
+    with patch('matplotlib.pyplot.show'):
+        anim = animate_system(sample_result, params, p, interval=100)
+    assert anim is not None
