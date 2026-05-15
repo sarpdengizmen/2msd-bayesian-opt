@@ -2,7 +2,7 @@ import numpy as np
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import Matern
 
-from src.gp_model import build_gp, fit_gp
+from src.gp_model import build_gp, fit_gp, next_sample
 
 
 def test_build_gp_returns_gp_instance():
@@ -60,16 +60,12 @@ def test_build_gp_n_restarts_optimizer():
     assert gp.n_restarts_optimizer == 5
 
 
-from src.gp_model import next_sample
-
-
 def _fitted_gp():
     rng = np.random.default_rng(42)
     X = rng.uniform(0, 1, (15, 5))
     y = np.sin(X[:, 0]) + 0.5 * X[:, 1]
     gp = build_gp()
-    fit_gp(gp, X, y)
-    return fit_gp(gp, X, y)  # fit_gp returns a new object (immutable)
+    return fit_gp(gp, X, y)
 
 
 def test_next_sample_p_within_bounds():
