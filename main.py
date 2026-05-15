@@ -1,12 +1,20 @@
-from src.simulator import simulate
+from math import pi
+
+from src.bo_loop import IterationMetrics, run_exploration
 from src.system import SystemParams
-from src.visualise import animate_system, plot_response
+
+
+def log(m: IterationMetrics) -> None:
+    print(f"[{m.iteration:3d}] evals={m.n_evaluations}  "
+          f"feasible={m.n_feasible}  max_var={m.max_variance:.4e}  "
+          f"outreach={m.last_outreach:.4f}")
+
 
 params = SystemParams()
-p = [500.0, 0.2, 1.5, 5.0, 0.0]
+bounds = [(100, 5000), (0, params.d_max), (0.1, 10), (0.5, 10), (0, 2 * pi)]
 
-result = simulate(p, params)
-print(f"feasible={result.feasible}  max_outreach={result.max_outreach:.4f} m  (d_max={params.d_max} m)")
+result = run_exploration(params, bounds, callback=log)
 
-plot_response(result, params, p)
-animate_system(result, params, p)
+print(f"\nConverged: {result.converged}  "
+      f"Evaluations: {result.n_evaluations}  "
+      f"Feasible: {result.n_feasible}")
