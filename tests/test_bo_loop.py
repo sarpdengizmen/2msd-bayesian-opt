@@ -78,6 +78,7 @@ def test_warmup_keeps_only_feasible():
     expected_feasible = sum(1 for i in range(10) if i % 2 == 0)
     assert result.n_feasible == expected_feasible
     assert result.p_samples.shape == (expected_feasible, 5)
+    assert np.all(np.isfinite(result.outreach_samples))
 
 
 def test_too_few_feasible_raises_runtime_error():

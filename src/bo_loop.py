@@ -6,7 +6,7 @@ from numpy import ndarray
 from scipy.stats import qmc
 from sklearn.gaussian_process import GaussianProcessRegressor
 
-from src.gp_model import build_gp, fit_gp, next_sample
+from src.gp_model import build_gp, fit_gp, next_sample  # next_sample used in exploration loop
 from src.simulator import simulate
 from src.system import SystemParams
 
@@ -64,7 +64,7 @@ def run_exploration(
         sim_result = simulate(pw, params, v_max=v_max, a_max=a_max)
         n_evaluations += 1
         if sim_result.feasible:
-            p_list.append(pw)
+            p_list.append(pw.copy())
             outreach_list.append(sim_result.max_outreach)
             n_feasible += 1
 
