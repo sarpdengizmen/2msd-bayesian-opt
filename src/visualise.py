@@ -50,8 +50,14 @@ def _spring(x0: float, x1: float, y: float = 0.0, n: int = 8):
 
 
 def animate_system(result: SimResult, params: SystemParams,
-                   p: list, interval: int = 20) -> None:
+                   p: list, interval: int | None = None) -> animation.FuncAnimation:
     k_r, A, f, T, phi = p
+    target_fps = 30
+    interval = 1000 // target_fps  # 33 ms — achievable by matplotlib
+    # subsample so total animation time matches simulation time at target_fps
+    total_display_frames = max(1, int(result.t[-1] * target_fps))
+    step = max(1, len(result.t) // total_display_frames)
+    frame_indices = list(range(0, len(result.t), step))
     bw = 0.04
     bh = 0.06
 
@@ -126,8 +132,8 @@ def animate_system(result: SimResult, params: SystemParams,
         return []
 
     anim = animation.FuncAnimation(
-        fig, update, frames=len(result.t),
-        interval=interval, blit=False
+        fig, update, frames=frame_indices,
+        interval=interval, blit=False, repeat=True
     )
     plt.tight_layout()
     plt.show()

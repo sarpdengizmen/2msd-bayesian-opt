@@ -4,7 +4,7 @@ from src.system import SystemParams, base_ode
 
 def test_default_d_b():
     p = SystemParams()
-    expected = 2 * 0.05 * sqrt(10.0 * 500.0)
+    expected = 2 * 0.05 * sqrt(50.0 * 2000.0)
     assert isclose(p.d_b, expected)
 
 
@@ -21,7 +21,7 @@ def test_d_r_zero_when_k_r_zero():
 
 def test_omega_b():
     p = SystemParams()
-    assert isclose(p.omega_b, sqrt(500.0 / 10.0))
+    assert isclose(p.omega_b, sqrt(2000.0 / 50.0))
 
 
 def test_custom_params():
@@ -54,5 +54,5 @@ def test_base_ode_driven_by_trajectory():
     # x_r=1, dx_r=0, x_b=0 -> k_r drives acceleration positive
     p = SystemParams()
     v_b, a_b = base_ode(0.0, [0.0, 0.0], p, 500.0, lambda t: (1.0, 0.0))
-    # a_b = k_r * x_r / m_b = 500 * 1 / 10 = 50
-    assert abs(a_b - 50.0) < 1e-10
+    # a_b = k_r * x_r / m_b = 500 * 1 / 50 = 10
+    assert abs(a_b - 10.0) < 1e-10

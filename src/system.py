@@ -4,9 +4,9 @@ from math import sqrt
 
 @dataclass
 class SystemParams:
-    m_b: float = 10.0
+    m_b: float = 50.0
     m_r: float = 10.0
-    k_b: float = 500.0
+    k_b: float = 2000.0
     zeta: float = 0.05
     d_max: float = 0.5
 
