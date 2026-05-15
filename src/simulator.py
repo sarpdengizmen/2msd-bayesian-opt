@@ -58,6 +58,9 @@ def simulate(p, params: SystemParams,
     x_b = sol.sol(t_eval)[0]
     outreach = x_b + x_r_arr
 
+    if not np.all(np.isfinite(outreach)):
+        return _infeasible()
+
     return SimResult(
         t=t_eval, x_b=x_b, x_r=x_r_arr, outreach=outreach,
         feasible=True, max_outreach=float(np.max(outreach))
