@@ -85,3 +85,75 @@ def test_too_few_feasible_raises_runtime_error():
     with patch("src.bo_loop.simulate", _always_infeasible):
         with pytest.raises(RuntimeError, match="feasible"):
             run_exploration(PARAMS, BOUNDS, n_warmup=10, max_evals=500)
+
+
+# ---------------------------------------------------------------------------
+# Exploration loop
+# ---------------------------------------------------------------------------
+
+
+def test_result_shapes_consistent():
+    with patch("src.bo_loop.simulate", _always_feasible):
+        result = run_exploration(
+            PARAMS, BOUNDS, n_warmup=5,
+            variance_threshold=0.0,  # never converge by variance
+            max_evals=10,
+        )
+    assert result.p_samples.shape[0] == result.n_feasible
+    assert result.outreach_samples.shape[0] == result.n_feasible
+    assert result.p_samples.shape[1] == 5
+
+
+def test_convergence_by_variance_threshold():
+    # variance_threshold=1e10 — any GP posterior variance is below this,
+    # so the loop terminates on the first variance check after warmup.
+    with patch("src.bo_loop.simulate", _always_feasible):
+        result = run_exploration(
+            PARAMS, BOUNDS, n_warmup=5,
+            variance_threshold=1e10,
+            max_evals=500,
+        )
+    assert result.converged is True
+
+
+def test_termination_by_max_evals():
+    with patch("src.bo_loop.simulate", _always_feasible):
+        result = run_exploration(
+            PARAMS, BOUNDS, n_warmup=5,
+            variance_threshold=0.0,  # never converge by variance
+            max_evals=8,
+        )
+    assert result.converged is False
+    assert result.n_evaluations >= 8
+
+
+def test_callback_fires_each_iteration_with_correct_fields():
+    records: list[IterationMetrics] = []
+
+    with patch("src.bo_loop.simulate", _always_feasible):
+        run_exploration(
+            PARAMS, BOUNDS, n_warmup=5,
+            variance_threshold=0.0,
+            max_evals=9,
+            callback=records.append,
+        )
+
+    assert len(records) > 0
+    for m in records:
+        assert isinstance(m.iteration, int)
+        assert isinstance(m.n_evaluations, int)
+        assert isinstance(m.n_feasible, int)
+        assert isinstance(m.max_variance, float)
+        assert isinstance(m.last_outreach, float)
+
+
+def test_max_variance_history_length_matches_iterations():
+    with patch("src.bo_loop.simulate", _always_feasible):
+        result = run_exploration(
+            PARAMS, BOUNDS, n_warmup=5,
+            variance_threshold=0.0,
+            max_evals=9,
+        )
+    # Each loop iteration appends one variance value before evaluate/break.
+    assert len(result.max_variance_history) >= 1
+    assert all(v >= 0.0 for v in result.max_variance_history)

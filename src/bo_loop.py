@@ -79,13 +79,50 @@ def run_exploration(
     # IMPORTANT: fit_gp returns a NEW object — must capture the return value
     gp = fit_gp(build_gp(), p_samples, outreach_samples)
 
-    # Exploration loop — completed in Task 5
+    # Exploration loop — maximize posterior variance at each step
+    max_variance_history: list[float] = []
+    converged = False
+    iteration = 0
+
+    while True:
+        p_next, max_sigma_sq = next_sample(gp, bounds, n_grid)
+        max_variance_history.append(max_sigma_sq)
+
+        if max_sigma_sq < variance_threshold:
+            converged = True
+            break
+
+        sim_result = simulate(p_next, params, v_max=v_max, a_max=a_max)
+        n_evaluations += 1
+
+        if n_evaluations >= max_evals:
+            converged = False
+            break
+
+        last_outreach = sim_result.max_outreach
+        if sim_result.feasible:
+            p_samples = np.vstack([p_samples, p_next])
+            outreach_samples = np.append(outreach_samples, sim_result.max_outreach)
+            n_feasible += 1
+            gp = fit_gp(gp, p_samples, outreach_samples)
+
+        if callback is not None:
+            callback(IterationMetrics(
+                iteration=iteration,
+                n_evaluations=n_evaluations,
+                n_feasible=n_feasible,
+                max_variance=max_sigma_sq,
+                last_outreach=last_outreach,
+            ))
+
+        iteration += 1
+
     return BOResult(
         gp=gp,
         p_samples=p_samples,
         outreach_samples=outreach_samples,
-        max_variance_history=[],
+        max_variance_history=max_variance_history,
         n_evaluations=n_evaluations,
         n_feasible=n_feasible,
-        converged=False,
+        converged=converged,
     )
