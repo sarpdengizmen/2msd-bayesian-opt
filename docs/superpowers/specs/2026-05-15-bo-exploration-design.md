@@ -100,8 +100,8 @@ Fits the GP on feasible data. Caller guarantees `X` shape `(n, 5)`,
 
 Finds `argmax σ(p)` and returns `(p_next, max_sigma_sq)`.
 
-Approach: draw `n_grid` points from a Sobol quasi-random sequence scaled
-to `bounds`, evaluate `σ(p)` for all via a single vectorised sklearn call,
+Approach: draw `n_grid` points uniformly at random within `bounds`,
+evaluate `σ(p)` for all via a single vectorised sklearn call,
 return the point with the highest σ and that σ² value.
 
 - `p_next` is used by the loop to decide where to evaluate next
@@ -123,6 +123,8 @@ def run_exploration(
     variance_threshold: float = 1e-4,
     max_evals: int = 200,
     n_grid: int = 5000,
+    v_max: float = np.inf,
+    a_max: float = np.inf,
     callback: Callable[[IterationMetrics], None] | None = None,
 ) -> BOResult
 ```
@@ -138,7 +140,7 @@ def run_exploration(
 
 - Draw `n_warmup` points via `scipy.stats.qmc.LatinHypercube(d=5).random(n=n_warmup)`
 - Scale from `[0, 1]^5` to `bounds`
-- Evaluate each through `simulate(p, params)`
+- Evaluate each through `simulate(p, params, v_max=v_max, a_max=a_max)`
 - Collect only feasible results into the dataset
 
 **3. Feasibility check**
@@ -159,7 +161,7 @@ Each iteration:
 1. Call `next_sample(gp, bounds, n_grid)` → `(p_next, max_sigma_sq)`
 2. Append `max_sigma_sq` to `max_variance_history`
 3. If `max_sigma_sq < variance_threshold` → `converged = True`, break
-4. Evaluate `simulate(p_next, params)`
+4. Evaluate `simulate(p_next, params, v_max=v_max, a_max=a_max)`
 5. Increment `n_evaluations`
 6. If `n_evaluations >= max_evals` → `converged = False`, break
 7. If feasible: append `(p_next, outreach)` to dataset, refit GP
