@@ -21,14 +21,14 @@ def sample_result():
 
 def test_plot_response_runs_without_error(sample_result):
     params = SystemParams()
-    p = [500.0, 0.3, 1.5, 5.0, 0.0]
+    p = [0.5, 1.5, 5.0, 0.0]  # [alpha, f, T, phi]
     with patch('matplotlib.pyplot.show'):
         plot_response(sample_result, params, p)
 
 
 def test_animate_system_runs_without_error(sample_result):
     params = SystemParams()
-    p = [500.0, 0.3, 1.5, 5.0, 0.0]
+    p = [0.5, 1.5, 5.0, 0.0]  # [alpha, f, T, phi]
     with patch('matplotlib.pyplot.show'):
         anim = animate_system(sample_result, params, p, interval=100)
     assert anim is not None

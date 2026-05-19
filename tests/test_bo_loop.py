@@ -14,46 +14,46 @@ class _Fake:
     max_outreach: float
 
 
-def _always_feasible(p, params, v_max=np.inf, a_max=np.inf):
-    k_r, A, f, T, phi = p
-    return _Fake(feasible=True, max_outreach=float(k_r / 5000.0 + A))
+def _always_feasible(p, params):
+    alpha, f0, f1, T_c = p
+    return _Fake(feasible=True, max_outreach=float(alpha))
 
 
-def _always_infeasible(p, params, v_max=np.inf, a_max=np.inf):
+def _always_infeasible(p, params):
     return _Fake(feasible=False, max_outreach=-np.inf)
 
 
 PARAMS = SystemParams()
-BOUNDS = [(100, 5000), (0, 0.25), (0.1, 10), (0.5, 10), (0, 6.28)]
+BOUNDS = [(0, 1.0), (0.1, 5.0), (0.1, 5.0), (0.5, 8.0)]
 
 
 def test_iteration_metrics_has_required_fields():
-    required = {"iteration", "n_evaluations", "n_feasible", "max_variance", "last_outreach"}
+    required = {"iteration", "n_evaluations", "n_feasible", "max_acq", "max_variance", "last_outreach"}
     actual = {f.name for f in fields(IterationMetrics)}
     assert required == actual
 
 
 def test_bo_result_has_required_fields():
-    required = {"gp", "p_samples", "outreach_samples", "max_variance_history",
+    required = {"gp", "p_samples", "outreach_samples", "variance_history",
                 "n_evaluations", "n_feasible", "converged"}
     actual = {f.name for f in fields(BOResult)}
     assert required == actual
 
 
 def test_wrong_bounds_length_raises():
-    bad_bounds = [(0, 1)] * 4
-    with pytest.raises(ValueError, match="5"):
+    bad_bounds = [(0, 1)] * 3  # wrong length (need 4)
+    with pytest.raises(ValueError, match="4"):
         run_exploration(PARAMS, bad_bounds)
 
 
 def test_inverted_bound_raises():
-    bad_bounds = [(100, 5000), (0.25, 0.0), (0.1, 10), (0.5, 10), (0, 6.28)]
+    bad_bounds = [(0.25, 0.0), (0.1, 5.0), (0.1, 5.0), (0.5, 8.0)]
     with pytest.raises(ValueError):
         run_exploration(PARAMS, bad_bounds)
 
 
 def test_equal_bound_raises():
-    bad_bounds = [(100, 5000), (0.1, 0.1), (0.1, 10), (0.5, 10), (0, 6.28)]
+    bad_bounds = [(0.1, 0.1), (0.1, 5.0), (0.1, 5.0), (0.5, 8.0)]
     with pytest.raises(ValueError):
         run_exploration(PARAMS, bad_bounds)
 
@@ -61,10 +61,10 @@ def test_equal_bound_raises():
 def test_warmup_keeps_only_feasible():
     call_log = []
 
-    def alternating(p, params, v_max=np.inf, a_max=np.inf):
-        k_r, A, f, T, phi = p
+    def alternating(p, params):
+        alpha, f0, f1, T_c = p
         feasible = len(call_log) % 2 == 0
-        out = float(k_r / 5000.0 + A) if feasible else -np.inf
+        out = float(alpha) if feasible else -np.inf
         call_log.append(feasible)
         return _Fake(feasible=feasible, max_outreach=out)
 
@@ -77,7 +77,7 @@ def test_warmup_keeps_only_feasible():
 
     expected_feasible = sum(1 for i in range(10) if i % 2 == 0)
     assert result.n_feasible == expected_feasible
-    assert result.p_samples.shape == (expected_feasible, 5)
+    assert result.p_samples.shape == (expected_feasible, 4)
     assert np.all(np.isfinite(result.outreach_samples))
 
 
@@ -101,12 +101,10 @@ def test_result_shapes_consistent():
         )
     assert result.p_samples.shape[0] == result.n_feasible
     assert result.outreach_samples.shape[0] == result.n_feasible
-    assert result.p_samples.shape[1] == 5
+    assert result.p_samples.shape[1] == 4
 
 
 def test_convergence_by_variance_threshold():
-    # variance_threshold=1e10 — any GP posterior variance is below this,
-    # so the loop terminates on the first variance check after warmup.
     with patch("src.bo_loop.simulate", _always_feasible):
         result = run_exploration(
             PARAMS, BOUNDS, n_warmup=5,
@@ -143,17 +141,29 @@ def test_callback_fires_each_iteration_with_correct_fields():
         assert isinstance(m.iteration, int)
         assert isinstance(m.n_evaluations, int)
         assert isinstance(m.n_feasible, int)
+        assert isinstance(m.max_acq, float)
         assert isinstance(m.max_variance, float)
         assert isinstance(m.last_outreach, float)
 
 
-def test_max_variance_history_length_matches_iterations():
+def test_variance_history_length_matches_iterations():
     with patch("src.bo_loop.simulate", _always_feasible):
         result = run_exploration(
             PARAMS, BOUNDS, n_warmup=5,
             variance_threshold=0.0,
             max_evals=9,
         )
-    # Each loop iteration appends one variance value before evaluate/break.
-    assert len(result.max_variance_history) >= 1
-    assert all(v >= 0.0 for v in result.max_variance_history)
+    assert len(result.variance_history) >= 1
+    assert all(v >= 0.0 for v in result.variance_history)
+
+
+@pytest.mark.parametrize("acq", ["ucb", "ei"])
+def test_acquisition_types_run_without_error(acq):
+    with patch("src.bo_loop.simulate", _always_feasible):
+        result = run_exploration(
+            PARAMS, BOUNDS, n_warmup=5,
+            variance_threshold=0.0,
+            max_evals=8,
+            acquisition=acq,
+        )
+    assert result.n_evaluations >= 8

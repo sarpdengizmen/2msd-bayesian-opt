@@ -17,21 +17,42 @@ class SimResult:
     max_outreach: float
 
 
-def simulate(p, params: SystemParams,
-             v_max: float = np.inf,
-             a_max: float = np.inf) -> SimResult:
-    """
-    Simulate the reduced 1-DOF 2MSD system.
+T_H_HOLD = 1.0   # fixed hold duration (s); captures x_b peak at ω_b ≈ 8.94 rad/s
+PHI_INIT = 0.0   # fixed initial phase; f0/f1/T_c control the important dynamics
 
-    p = [k_r, A, f, T, phi]
-    Returns SimResult. feasible=False and max_outreach=-inf if any
-    hard constraint is violated (no ODE is run for infeasible inputs).
+
+def simulate(p, params: SystemParams) -> SimResult:
     """
-    k_r, A, f, T, phi = float(p[0]), float(p[1]), float(p[2]), float(p[3]), float(p[4])
-    omega = 2 * pi * f
+    p = [alpha, f0, f1, T_c]
+
+    Chirp phase [0, T_c]: frequency sweeps f0 → f1, arm oscillates around d_max/2.
+    Hold phase [T_c, T_c+T_H_HOLD]: arm held at chirp's final value (position-continuous).
+    Max outreach (x_b + x_r) is expected during the hold phase as x_b coasts forward.
+    """
+    alpha = float(p[0])
+    f0, f1 = float(p[1]), float(p[2])
+    T_c = float(p[3])
+    T_h = T_H_HOLD
+    phi = PHI_INIT
+
+    T_total = T_c + T_h
     x_r_nom = params.d_max / 2
-    t_eval = np.linspace(0, T, 1000)
-    x_r_arr = x_r_nom + A * np.sin(omega * t_eval + phi)
+
+    # Amplitude bound: worst-case (highest) frequency sets v/a constraints
+    f_max = max(f0, f1, 1e-6)
+    omega_max = 2 * pi * f_max
+    A_max = min(params.d_max / 2, params.v_max / omega_max, params.a_max / omega_max ** 2)
+    A = alpha * A_max
+
+    # Hold value: chirp position at t=T_c — ensures x_r is position-continuous
+    theta_c = 2 * pi * (f0 * T_c + (f1 - f0) * T_c / 2) + phi
+    x_hold = x_r_nom + A * np.sin(theta_c)
+
+    t_eval = np.linspace(0, T_total, 1000)
+
+    chirp_phase = 2 * pi * (f0 * t_eval + (f1 - f0) * t_eval ** 2 / (2 * T_c)) + phi
+    x_r_chirp = x_r_nom + A * np.sin(chirp_phase)
+    x_r_arr = np.where(t_eval <= T_c, x_r_chirp, x_hold)
 
     def _infeasible():
         return SimResult(
@@ -39,20 +60,17 @@ def simulate(p, params: SystemParams,
             outreach=x_r_arr.copy(), feasible=False, max_outreach=-np.inf
         )
 
-    if A > x_r_nom:  # arm stays in [0, d_max]
-        return _infeasible()
-    if A * omega > v_max:
-        return _infeasible()
-    if A * omega ** 2 > a_max:
-        return _infeasible()
-
-    def traj_fn(t):
-        return x_r_nom + A * np.sin(omega * t + phi), A * omega * np.cos(omega * t + phi)
+    def traj_fn(t: float):
+        if t <= T_c:
+            theta = 2 * pi * (f0 * t + (f1 - f0) * t ** 2 / (2 * T_c)) + phi
+            f_inst = f0 + (f1 - f0) * t / T_c
+            return x_r_nom + A * np.sin(theta), A * 2 * pi * f_inst * np.cos(theta)
+        return x_hold, 0.0
 
     sol = solve_ivp(
-        base_ode, [0.0, T], [0.0, 0.0],
+        base_ode, [0.0, T_total], [0.0, 0.0],
         method='RK45', max_step=1e-3, dense_output=True,
-        args=(params, k_r, traj_fn)
+        args=(params, traj_fn),
     )
 
     x_b = sol.sol(t_eval)[0]

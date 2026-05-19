@@ -6,38 +6,33 @@ from math import sqrt
 class SystemParams:
     m_b: float = 50.0
     m_r: float = 10.0
-    k_b: float = 2000.0
+    k_b: float = 4000.0
+    k_r: float = 1000.0
     zeta: float = 0.05
     d_max: float = 0.5
+    v_max: float = 2.0
+    a_max: float = 20.0
 
     @property
     def d_b(self) -> float:
         return 2 * self.zeta * sqrt(self.m_b * self.k_b)
 
-    def d_r(self, k_r: float) -> float:
-        return 2 * self.zeta * sqrt(self.m_r * k_r)
+    @property
+    def d_r(self) -> float:
+        return 2 * self.zeta * sqrt(self.m_r * self.k_r)
 
     @property
     def omega_b(self) -> float:
         return sqrt(self.k_b / self.m_b)
 
 
-def base_ode(t: float, y: list, params: SystemParams,
-             k_r: float, traj_fn) -> list:
-    """
-    ODE right-hand side for solve_ivp.
-
-    y = [x_b, v_b]
-    traj_fn(t) -> (x_r, dx_r)  commanded relative trajectory
-    returns [v_b, a_b]
-    """
+def base_ode(t: float, y: list, params: SystemParams, traj_fn) -> list:
     x_b, v_b = y
     x_r, dx_r = traj_fn(t)
-    d_r = params.d_r(k_r)
     a_b = (
-        -(params.k_b + k_r) * x_b
-        - (params.d_b + d_r) * v_b
-        + k_r * x_r
-        + d_r * dx_r
+        -(params.k_b + params.k_r) * x_b
+        - (params.d_b + params.d_r) * v_b
+        + params.k_r * x_r
+        + params.d_r * dx_r
     ) / params.m_b
     return [v_b, a_b]

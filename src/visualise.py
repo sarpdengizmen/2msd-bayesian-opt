@@ -1,16 +1,20 @@
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
+import matplotlib.cm as cm
 
 from src.simulator import SimResult
 from src.system import SystemParams
 
 
 def plot_response(result: SimResult, params: SystemParams, p: list) -> None:
-    k_r, A, f, T, phi = p
+    alpha, f, T, phi = float(p[0]), float(p[1]), float(p[2]), float(p[3])
+    omega = 2 * np.pi * f
+    A_max = min(params.d_max / 2, params.v_max / omega, params.a_max / omega ** 2)
+    A = alpha * A_max
     fig, axes = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
 
-    title = (f'k_r={k_r:.0f} N/m  A={A:.2f} m  f={f:.2f} Hz  '
+    title = (f'k_r={params.k_r:.0f} N/m  A={A:.3f} m  f={f:.2f} Hz  '
              f'T={T:.1f} s  φ={phi:.2f} rad  |  feasible={result.feasible}')
     axes[0].set_title(title)
 
@@ -51,7 +55,10 @@ def _spring(x0: float, x1: float, y: float = 0.0, n: int = 8):
 
 def animate_system(result: SimResult, params: SystemParams,
                    p: list, interval: int | None = None) -> animation.FuncAnimation:
-    k_r, A, f, T, phi = p
+    alpha, f, T, phi = float(p[0]), float(p[1]), float(p[2]), float(p[3])
+    omega = 2 * np.pi * f
+    A_max = min(params.d_max / 2, params.v_max / omega, params.a_max / omega ** 2)
+    A = alpha * A_max
     target_fps = 30
     interval = 1000 // target_fps  # 33 ms — achievable by matplotlib
     # subsample so total animation time matches simulation time at target_fps
@@ -67,7 +74,7 @@ def animate_system(result: SimResult, params: SystemParams,
 
     fig, (ax_sch, ax_tr) = plt.subplots(1, 2, figsize=(14, 5))
     fig.suptitle(
-        f'2MSD Animation  |  k_r={k_r:.0f} N/m  A={A:.2f} m  f={f:.2f} Hz  T={T:.1f} s'
+        f'2MSD Animation  |  k_r={params.k_r:.0f} N/m  A={A:.3f} m  f={f:.2f} Hz  T={T:.1f} s'
     )
 
     ax_sch.set_xlim(x_min, x_max)
@@ -82,7 +89,7 @@ def animate_system(result: SimResult, params: SystemParams,
     spring1_line, = ax_sch.plot([], [], 'b-', lw=1.5,
                                 label=f'k_b={params.k_b:.0f} N/m')
     spring2_line, = ax_sch.plot([], [], 'g-', lw=1.5,
-                                label=f'k_r={k_r:.0f} N/m')
+                                label=f'k_r={params.k_r:.0f} N/m')
 
     base_patch = plt.Rectangle((-bw, -bh), 2 * bw, 2 * bh,
                                 color='steelblue', zorder=3, label='m_b')
@@ -138,3 +145,58 @@ def animate_system(result: SimResult, params: SystemParams,
     plt.tight_layout()
     plt.show()
     return anim
+
+
+def plot_multi_outreach(
+    runs: list[tuple[SimResult, np.ndarray, SystemParams]],
+    title: str = "Explored trajectories by outreach",
+) -> None:
+    """Plot a grid of outreach traces, one panel per (SimResult, p, params) run.
+
+    Runs are displayed sorted by ascending max_outreach. Each panel shows
+    x_b + x_r vs time with d_max reference and the peak annotated.
+    """
+    n = len(runs)
+    if n == 0:
+        return
+
+    ncols = min(3, n)
+    nrows = (n + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 3.5 * nrows), squeeze=False)
+    fig.suptitle(title, fontsize=13)
+
+    cmap = cm.get_cmap("RdYlGn", n)
+    sorted_runs = sorted(runs, key=lambda r: r[0].max_outreach)
+
+    for idx, (result, p, params) in enumerate(sorted_runs):
+        ax = axes[idx // ncols][idx % ncols]
+        color = cmap(idx / max(n - 1, 1))
+
+        ax.plot(result.t, result.outreach, color=color, lw=1.6)
+        ax.axhline(params.d_max, color="red", linestyle="--", lw=0.9, alpha=0.7, label=f"d_max={params.d_max:.2f} m")
+
+        peak_idx = int(np.argmax(result.outreach))
+        ax.plot(result.t[peak_idx], result.outreach[peak_idx], "ko", ms=5,
+                label=f"peak={result.max_outreach:.3f} m")
+
+        alpha, f, T, _phi = float(p[0]), float(p[1]), float(p[2]), float(p[3])
+        omega = 2 * np.pi * f
+        A_max = min(params.d_max / 2, params.v_max / omega, params.a_max / omega ** 2)
+        A = alpha * A_max
+
+        ax.set_title(
+            f"A={A:.3f} m  f={f:.2f} Hz  T={T:.1f} s",
+            fontsize=8,
+        )
+        ax.set_xlabel("time (s)", fontsize=7)
+        ax.set_ylabel("outreach (m)", fontsize=7)
+        ax.legend(fontsize=7)
+        ax.grid(True, alpha=0.3)
+        ax.tick_params(labelsize=7)
+
+    # Hide unused subplots
+    for idx in range(n, nrows * ncols):
+        axes[idx // ncols][idx % ncols].set_visible(False)
+
+    plt.tight_layout()
+    plt.show()
