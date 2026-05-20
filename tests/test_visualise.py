@@ -15,20 +15,21 @@ def sample_result():
     outreach = x_b + x_r
     return SimResult(
         t=t, x_b=x_b, x_r=x_r, outreach=outreach,
-        feasible=True, max_outreach=float(np.max(outreach))
+        feasible=True, max_outreach=float(np.max(outreach)),
+        bo_score=float(np.max(outreach)),
     )
 
 
 def test_plot_response_runs_without_error(sample_result):
     params = SystemParams()
-    p = [0.5, 1.5, 5.0, 0.0]  # [alpha, f, T, phi]
+    p = [0.5, 1.0, 1.5, 3.0]  # [alpha, f0, f1, T_c] — chirp format
     with patch('matplotlib.pyplot.show'):
         plot_response(sample_result, params, p)
 
 
 def test_animate_system_runs_without_error(sample_result):
     params = SystemParams()
-    p = [0.5, 1.5, 5.0, 0.0]  # [alpha, f, T, phi]
+    p = [0.5, 1.0, 1.5, 3.0]  # [alpha, f0, f1, T_c] — chirp format
     with patch('matplotlib.pyplot.show'):
         anim = animate_system(sample_result, params, p, interval=100)
     assert anim is not None

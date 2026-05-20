@@ -21,6 +21,9 @@ class IterationMetrics:
     max_acq: float       # max acquisition value (UCB or EI) on the candidate grid
     max_variance: float  # max posterior sigma^2; tracks exploration completeness
     last_outreach: float
+    f_best: float        # best feasible outreach seen so far
+    improvement: float   # f_best gain this iteration (0.0 when no improvement)
+    no_improve_streak: int  # consecutive iterations without meaningful improvement
 
 
 @dataclass
@@ -28,10 +31,13 @@ class BOResult:
     gp: GaussianProcessRegressor
     p_samples: ndarray
     outreach_samples: ndarray
-    variance_history: list   # max sigma^2 per iteration (convergence metric)
+    variance_history: list   # max sigma^2 per iteration
+    best_history: list       # running best outreach per iteration
+    improvement_history: list  # per-iteration improvement in f_best
     n_evaluations: int
     n_feasible: int
     converged: bool
+    converge_reason: str     # "variance", "no_improvement", or "max_evals"
 
 
 def save_bo_result(result: "BOResult", path: str | Path) -> None:
@@ -48,7 +54,10 @@ def run_exploration(
     params: SystemParams,
     bounds: list[tuple[float, float]],
     n_warmup: int = 20,
+    n_min_feasible: int = 5,
     variance_threshold: float = 1e-4,
+    patience: int = 50,
+    improvement_delta: float = 1e-4,
     max_evals: int = 200,
     n_grid: int = 5000,
     acquisition: AcquisitionType = "ucb",
@@ -79,14 +88,24 @@ def run_exploration(
         n_evaluations += 1
         if sim_result.feasible:
             p_list.append(pw.copy())
-            outreach_list.append(sim_result.max_outreach)
+            outreach_list.append(sim_result.bo_score)
             n_feasible += 1
 
-    if n_feasible < 3:
-        raise RuntimeError(
-            f"Only {n_feasible} feasible warmup samples out of {n_warmup} (need >= 3). "
-            "Increase n_warmup or narrow bounds to the feasible region."
-        )
+    # Phase 2: adaptive random sampling until n_min_feasible collected
+    rng = np.random.default_rng()
+    while n_feasible < n_min_feasible:
+        if n_evaluations >= max_evals:
+            raise RuntimeError(
+                f"Only {n_feasible} feasible samples after {n_evaluations} evaluations "
+                f"(need >= {n_min_feasible}). Widen the feasible region or increase max_evals."
+            )
+        pw = lo_arr + rng.random(len(bounds)) * (hi_arr - lo_arr)
+        sim_result = simulate(pw, params)
+        n_evaluations += 1
+        if sim_result.feasible:
+            p_list.append(pw.copy())
+            outreach_list.append(sim_result.bo_score)
+            n_feasible += 1
 
     p_samples = np.array(p_list)
     outreach_samples = np.array(outreach_list)
@@ -94,9 +113,13 @@ def run_exploration(
     f_best = float(np.max(outreach_samples))
 
     variance_history: list[float] = []
+    best_history: list[float] = []
+    improvement_history: list[float] = []
     converged = False
+    converge_reason = "max_evals"
     iteration = 0
     last_outreach: float = -np.inf
+    no_improve_streak = 0
 
     while True:
         p_next, max_acq, max_sigma_sq = next_sample(
@@ -109,24 +132,33 @@ def run_exploration(
         variance_history.append(max_sigma_sq)
 
         if max_sigma_sq < variance_threshold:
+            best_history.append(f_best)
+            improvement_history.append(0.0)
             converged = True
+            converge_reason = "variance"
             break
 
         sim_result = simulate(p_next, params)
         n_evaluations += 1
 
-        if n_evaluations >= max_evals:
-            converged = False
-            break
-
         last_outreach = sim_result.max_outreach
+        improvement = 0.0
         if sim_result.feasible:
             p_samples = np.vstack([p_samples, p_next])
-            outreach_samples = np.append(outreach_samples, sim_result.max_outreach)
+            outreach_samples = np.append(outreach_samples, sim_result.bo_score)
             n_feasible += 1
-            if sim_result.max_outreach > f_best:
-                f_best = sim_result.max_outreach
+            if sim_result.bo_score > f_best + improvement_delta:
+                improvement = sim_result.bo_score - f_best
+                f_best = sim_result.bo_score
+                no_improve_streak = 0
+            else:
+                no_improve_streak += 1
             gp = fit_gp(gp, p_samples, outreach_samples, bounds)
+        else:
+            no_improve_streak += 1
+
+        best_history.append(f_best)
+        improvement_history.append(improvement)
 
         if callback is not None:
             callback(IterationMetrics(
@@ -136,7 +168,20 @@ def run_exploration(
                 max_acq=max_acq,
                 max_variance=max_sigma_sq,
                 last_outreach=last_outreach,
+                f_best=f_best,
+                improvement=improvement,
+                no_improve_streak=no_improve_streak,
             ))
+
+        if no_improve_streak >= patience:
+            converged = True
+            converge_reason = "no_improvement"
+            break
+
+        if n_evaluations >= max_evals:
+            converged = False
+            converge_reason = "max_evals"
+            break
 
         iteration += 1
 
@@ -145,7 +190,10 @@ def run_exploration(
         p_samples=p_samples,
         outreach_samples=outreach_samples,
         variance_history=variance_history,
+        best_history=best_history,
+        improvement_history=improvement_history,
         n_evaluations=n_evaluations,
         n_feasible=n_feasible,
         converged=converged,
+        converge_reason=converge_reason,
     )

@@ -4,28 +4,34 @@ from pathlib import Path
 import numpy as np
 
 from src.bo_loop import BOResult, IterationMetrics, load_bo_result, run_exploration, save_bo_result
+from src.export import collect_hold_max_dataset, export_dataset, export_gp_surrogate
 from src.simulator import simulate
 from src.system import SystemParams
-from src.visualise import animate_system, plot_multi_outreach
+from src.visualise import animate_system, plot_bo_convergence, plot_multi_outreach
 
 N_SHOWCASE = 6  # number of diverse trajectories to visualise
 BO_CACHE = Path("bo_result.pkl")
+EXPORT_DIR = Path("exports")
 
 params = SystemParams(k_r=1000.0)
+# omega_b = sqrt(k_b/m_b) = sqrt(4000/50) ≈ 1.42 Hz — feasible region anchored here.
+# Constraints: f1 near resonance so chirp ends while pumping base; short T_c so base
+# hasn't peaked yet at hold; alpha >= 0.2 to produce a meaningful base response.
 bounds = [
-    (0.0, 1.0),   # alpha — fraction of max feasible amplitude
-    (0.1, 5.0),   # f0   — chirp start frequency (Hz)
-    (0.1, 5.0),   # f1   — chirp end frequency (Hz)
-    (0.5, 8.0),   # T_c  — chirp duration (s)
+    (0.2, 1.0),   # alpha — fraction of max feasible amplitude
+    (0.1, 2.0),   # f0   — chirp start frequency (Hz)
+    (1.0, 2.0),   # f1   — chirp end frequency near base resonance (1.42 Hz)
+    (0.3, 5.0),   # T_c  — short chirp so base is still rising when arm locks
 ]
 # p = [alpha, f0, f1, T_c]  — T_h=1.0 s and phi=0 are fixed in simulator
 
 
 def log(m: IterationMetrics) -> None:
     outreach_str = f"{m.last_outreach:.4f}" if np.isfinite(m.last_outreach) else "infeasible"
-    print(f"[{m.iteration:3d}] evals={m.n_evaluations}  "
-          f"feasible={m.n_feasible}  max_var={m.max_variance:.4e}  "
-          f"max_acq={m.max_acq:.4e}  outreach={outreach_str}")
+    improve_str = f"+{m.improvement:.4f}" if m.improvement > 0 else "      -"
+    print(f"[{m.iteration:3d}] evals={m.n_evaluations}  feasible={m.n_feasible}  "
+          f"f_best={m.f_best:.4f}  improve={improve_str}  no_improve={m.no_improve_streak:2d}  "
+          f"outreach={outreach_str}")
 
 
 def get_bo_result() -> BOResult:
@@ -42,9 +48,16 @@ def get_bo_result() -> BOResult:
 
 bo = get_bo_result()
 
-print(f"\nConverged: {bo.converged}  "
-      f"Evaluations: {bo.n_evaluations}  "
-      f"Feasible: {bo.n_feasible}")
+print(f"\nConverged: {bo.converged}  reason: {bo.converge_reason}  "
+      f"Evaluations: {bo.n_evaluations}  Feasible: {bo.n_feasible}  "
+      f"Best outreach: {float(np.max(bo.outreach_samples)):.4f} m")
+
+plot_bo_convergence(bo)
+
+print("\nExporting dataset and GP surrogate…")
+dataset = collect_hold_max_dataset(bo, params)
+export_dataset(dataset, EXPORT_DIR)
+export_gp_surrogate(bo.gp, bounds, EXPORT_DIR)
 
 # Select N_SHOWCASE points evenly spaced across the outreach distribution
 order = np.argsort(bo.outreach_samples)
