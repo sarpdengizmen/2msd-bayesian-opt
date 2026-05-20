@@ -14,7 +14,8 @@ class SimResult:
     x_r: np.ndarray
     outreach: np.ndarray
     feasible: bool
-    max_outreach: float
+    max_outreach: float   # physical: peak of (x_b + x_r) during hold phase
+    bo_score: float       # shaped BO objective: hold_max - penalty for chirp peaking above hold
 
 
 T_H_HOLD = 1.0   # fixed hold duration (s); captures x_b peak at ω_b ≈ 8.94 rad/s
@@ -27,7 +28,11 @@ def simulate(p, params: SystemParams) -> SimResult:
 
     Chirp phase [0, T_c]: frequency sweeps f0 → f1, arm oscillates around d_max/2.
     Hold phase [T_c, T_c+T_H_HOLD]: arm held at chirp's final value (position-continuous).
-    Max outreach (x_b + x_r) is expected during the hold phase as x_b coasts forward.
+
+    bo_score = 5*(hold_max - d_max) - max(0, chirp_max - hold_max)
+      - Positive and growing when hold-phase outreach exceeds d_max (5x scaling).
+      - Penalty subtracted when chirp peaks above hold (steers BO away from this regime).
+    All finite simulations are feasible; only non-finite results are rejected.
     """
     alpha = float(p[0])
     f0, f1 = float(p[1]), float(p[2])
@@ -57,7 +62,8 @@ def simulate(p, params: SystemParams) -> SimResult:
     def _infeasible():
         return SimResult(
             t=t_eval, x_b=np.zeros_like(t_eval), x_r=x_r_arr,
-            outreach=x_r_arr.copy(), feasible=False, max_outreach=-np.inf
+            outreach=x_r_arr.copy(), feasible=False,
+            max_outreach=-np.inf, bo_score=-np.inf,
         )
 
     def traj_fn(t: float):
@@ -79,7 +85,13 @@ def simulate(p, params: SystemParams) -> SimResult:
     if not np.all(np.isfinite(outreach)):
         return _infeasible()
 
+    hold_mask = t_eval > T_c
+    hold_max = float(np.max(outreach[hold_mask]))
+    chirp_max = float(np.max(outreach[~hold_mask]))
+
+    bo_score = 5*(hold_max-params.d_max) - max(0.0, chirp_max - hold_max) 
+
     return SimResult(
         t=t_eval, x_b=x_b, x_r=x_r_arr, outreach=outreach,
-        feasible=True, max_outreach=float(np.max(outreach))
+        feasible=True, max_outreach=hold_max, bo_score=bo_score,
     )

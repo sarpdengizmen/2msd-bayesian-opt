@@ -1,0 +1,15 @@
+ The project targets a two-mass-spring-dampener system in series, the masses correspond to the compliant base, and the robot end effector. The robot end effector has a maximum allowable extendison wrt to the compliant base. The aima of the project is to achieve a desired target positon that is farther than maximum allowable reach. In theory its  possible to excite the compliant base dynamics to extend the reach of the robot. What is controllable is the robot end effector positon. which is impedance controllable (does that mean stiffnes is also controllable for the root?).
+
+ A machine learning framework is requesteed to achieve this requirement. Where the end result is a controller that given a target distance can decide on the robot stiffness and the series of commands to give to the robot dof to achieve the target without overshooting once the goal position. So the final result will be such a model that takes in the desired outreach and outputs the control sequence and the adjustable stiffness parameter.
+
+ A reverse approach can also be considered, many tests with varying signals and stiffnesses, each resultin in a different max distance being reached. then the "network" can e used in reverse inputting the max outreach and inputs are decided.
+
+ The roject is essentially a data driven modeling and optimziation problem.
+
+ Bayesian Optimization can be used for optimziation.
+
+ A simulation of the system is needed. So modeling of the system is necessary.
+
+ Mass is suggested to keep 10kg, stiffness of robot 100-5000 N/m. Adinemtional damping for the damping (which can be controlled through varying the stiffnes?), where the mass of the robot is constant.
+
+ Offline calculation then open loop control or something with feedback control working online can be considered, or feedforward control with a resudial controller closing on the error.
